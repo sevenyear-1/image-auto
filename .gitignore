@@ -1,0 +1,18 @@
+# Dart / Flutter 构建产物
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 日志
+*.log
+
+# 系统
+.DS_Store
+Thumbs.db
