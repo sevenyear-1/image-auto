@@ -72,6 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   maxDimension: _settings.maxDimension,
                   folderName: _settings.folderName,
                   conflictStrategy: _settings.conflictStrategy,
+                  saveLocation: _settings.saveLocation,
                 ));
               },
             ),
@@ -92,6 +93,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   maxDimension: _settings.maxDimension,
                   folderName: _settings.folderName,
                   conflictStrategy: _settings.conflictStrategy,
+                  saveLocation: _settings.saveLocation,
                 )),
               ),
             ),
@@ -121,6 +123,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     maxDimension: (n != null && n > 0) ? n : null,
                     folderName: _settings.folderName,
                     conflictStrategy: _settings.conflictStrategy,
+                    saveLocation: _settings.saveLocation,
                   ));
                 },
               ),
@@ -128,7 +131,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const Divider(),
 
-          _section('保存位置'),
+          _section('输出文件夹'),
           ListTile(
             title: const Text('输出文件夹名'),
             subtitle: Text('保存到相册「${_settings.folderName}」文件夹'),
@@ -148,10 +151,42 @@ class _SettingsPageState extends State<SettingsPage> {
                     maxDimension: _settings.maxDimension,
                     folderName: name,
                     conflictStrategy: _settings.conflictStrategy,
+                    saveLocation: _settings.saveLocation,
                   ));
                 },
               ),
             ),
+          ),
+          const Divider(),
+
+          _section('保存位置'),
+          RadioListTile<String>(
+            title: const Text('默认文件夹'),
+            subtitle: Text('保存到相册「${_settings.folderName}」文件夹'),
+            value: 'default',
+            groupValue: _settings.saveLocation,
+            onChanged: (v) => setState(() => _settings = OutputSettings(
+              jpgQuality: _settings.jpgQuality,
+              outputFormat: _settings.outputFormat,
+              maxDimension: _settings.maxDimension,
+              folderName: _settings.folderName,
+              conflictStrategy: _settings.conflictStrategy,
+              saveLocation: v ?? 'default',
+            )),
+          ),
+          RadioListTile<String>(
+            title: const Text('每次询问'),
+            subtitle: const Text('每次保存前弹出文件夹选择器，选择保存位置'),
+            value: 'ask',
+            groupValue: _settings.saveLocation,
+            onChanged: (v) => setState(() => _settings = OutputSettings(
+              jpgQuality: _settings.jpgQuality,
+              outputFormat: _settings.outputFormat,
+              maxDimension: _settings.maxDimension,
+              folderName: _settings.folderName,
+              conflictStrategy: _settings.conflictStrategy,
+              saveLocation: v ?? 'ask',
+            )),
           ),
           const Divider(),
 
@@ -167,6 +202,7 @@ class _SettingsPageState extends State<SettingsPage> {
               maxDimension: _settings.maxDimension,
               folderName: _settings.folderName,
               conflictStrategy: v ?? 'append',
+              saveLocation: _settings.saveLocation,
             )),
           ),
           RadioListTile<String>(
@@ -180,6 +216,7 @@ class _SettingsPageState extends State<SettingsPage> {
               maxDimension: _settings.maxDimension,
               folderName: _settings.folderName,
               conflictStrategy: v ?? 'skip',
+              saveLocation: _settings.saveLocation,
             )),
           ),
           RadioListTile<String>(
@@ -193,6 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
               maxDimension: _settings.maxDimension,
               folderName: _settings.folderName,
               conflictStrategy: v ?? 'overwrite',
+              saveLocation: _settings.saveLocation,
             )),
           ),
           const Divider(),

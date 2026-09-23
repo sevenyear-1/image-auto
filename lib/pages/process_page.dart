@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
 
 import '../models/selected_image.dart';
@@ -52,6 +53,21 @@ class _ProcessPageState extends State<ProcessPage> {
   }
 
   Future<void> _start() async {
+    // "每次询问"模式：先弹目录选择，拿到本次保存的目标目录
+    String? targetDir;
+    if (_settings.saveLocation == 'ask') {
+      try {
+        final dir = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: '选择保存位置',
+        );
+        if (dir != null && dir.isNotEmpty) {
+          targetDir = dir;
+        }
+      } catch (_) {
+        // 取消或失败则回退默认文件夹
+      }
+    }
+
     setState(() {
       _done = 0;
       _success = 0;
@@ -67,17 +83,18 @@ class _ProcessPageState extends State<ProcessPage> {
       setState(() => _currentFile = '${i + 1}/${widget.images.length}  ${image.fileName}');
 
       try {
+        final isVideo = image.isVideo;
         final ext = _settings.extensionFor(image.extension);
         final mime = _settings.mimeTypeFor(ext);
         final fileName = '$name.$ext';
 
         final Uint8List outBytes;
         if (widget.onlyRename) {
-          if (_settings.outputFormat == 'original') {
-            // 仅重命名且跟随原图格式：直接复制原文件字节（零质量损失）
+          if (isVideo || _settings.outputFormat == 'original') {
+            // 视频或"跟随原图"：直接复制原文件字节（零质量损失、不动图不丢）
             outBytes = await File(image.path).readAsBytes();
           } else {
-            // 仅重命名但设置了目标格式：需要重编码
+            // 仅重命名但设置了目标格式：需要重编码（仅图片）
             final fileBytes = await File(image.path).readAsBytes();
             final decoded = img.decodeImage(fileBytes);
             if (decoded == null) throw Exception('无法解码图片');
@@ -118,7 +135,9 @@ class _ProcessPageState extends State<ProcessPage> {
           bytes: outBytes,
           fileName: fileName,
           mimeType: mime,
+          isVideo: isVideo,
           folderName: _settings.folderName,
+          targetDir: targetDir,
           conflictStrategy: _settings.conflictStrategy,
         );
 

@@ -229,7 +229,13 @@ class _RenamePageState extends State<RenamePage> {
                 for (var i = 0; i < widget.images.length && i < 5; i++)
                   ListTile(
                     dense: true,
-                    leading: Icon(Icons.image_outlined, color: Colors.blue.shade700, size: 20),
+                    leading: Icon(
+                      widget.images[i].isVideo
+                          ? Icons.videocam
+                          : Icons.image_outlined,
+                      color: Colors.blue.shade700,
+                      size: 20,
+                    ),
                     title: Text(
                       '${_previewNames[i]}.${widget.images[i].extension}',
                       style: const TextStyle(fontSize: 13),

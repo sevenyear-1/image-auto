@@ -31,6 +31,7 @@ class OutputSettings {
   final int? maxDimension; // null = 不限制
   final String folderName;
   final String conflictStrategy; // 'append' | 'skip' | 'overwrite'
+  final String saveLocation; // 'default' | 'ask'（每次询问）
 
   const OutputSettings({
     this.jpgQuality = 95,
@@ -38,6 +39,7 @@ class OutputSettings {
     this.maxDimension,
     this.folderName = '裁剪输出',
     this.conflictStrategy = 'append',
+    this.saveLocation = 'default',
   });
 
   /// 根据输出格式和原图扩展名确定最终扩展名
@@ -65,6 +67,24 @@ class OutputSettings {
         return 'image/bmp';
       case 'gif':
         return 'image/gif';
+      case 'mp4':
+        return 'video/mp4';
+      case 'mov':
+        return 'video/quicktime';
+      case 'mkv':
+        return 'video/x-matroska';
+      case 'webm':
+        return 'video/webm';
+      case '3gp':
+        return 'video/3gpp';
+      case 'm4v':
+        return 'video/x-m4v';
+      case 'avi':
+        return 'video/x-msvideo';
+      case 'flv':
+        return 'video/x-flv';
+      case 'wmv':
+        return 'video/x-ms-wmv';
       default:
         return 'image/jpeg';
     }

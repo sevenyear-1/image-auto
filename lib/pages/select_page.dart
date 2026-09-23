@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../models/selected_image.dart';
 import '../services/app_settings.dart';
@@ -57,6 +58,44 @@ class _SelectPageState extends State<SelectPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('选择图片失败: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  /// 从文件夹选择文件（crop 模式只图片，rename 模式图片+视频）
+  Future<void> _pickFromFolder() async {
+    setState(() => _picking = true);
+    try {
+      final isRename = _mode == 'rename';
+      final result = await FilePicker.platform.pickFiles(
+        allowMultiple: true,
+        type: isRename ? FileType.media : FileType.image,
+        withData: false,
+      );
+      if (result == null) return;
+      setState(() {
+        for (final f in result.files) {
+          if (f.path == null) continue;
+          final file = File(f.path!);
+          final fileName = f.name.isNotEmpty
+              ? f.name
+              : (file.uri.pathSegments.isNotEmpty
+                  ? file.uri.pathSegments.last
+                  : 'file_${DateTime.now().millisecondsSinceEpoch}');
+          _images.add(SelectedImage(
+            path: f.path!,
+            fileName: fileName,
+            fileSize: file.lengthSync(),
+          ));
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('选择文件失败: $e')),
         );
       }
     } finally {
@@ -204,10 +243,25 @@ class _SelectPageState extends State<SelectPage> {
               icon: _picking
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.add_photo_alternate_outlined),
-              label: Text(_picking ? '正在打开相册...' : '选择图片'),
+              label: Text(_picking ? '正在打开相册...' : '从相册选择'),
             ),
             const SizedBox(height: 8),
-            const Text('支持一次选择多张图片，原图不会被修改', style: TextStyle(fontSize: 13, color: Colors.grey)),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                textStyle: const TextStyle(fontSize: 16),
+              ),
+              onPressed: _picking ? null : _pickFromFolder,
+              icon: const Icon(Icons.folder_open),
+              label: const Text('从文件夹选择'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _mode == 'crop'
+                  ? '支持一次选择多张图片，原图不会被修改'
+                  : '支持一次选择多张图片或视频，原文件不会被修改',
+              style: const TextStyle(fontSize: 13, color: Colors.grey),
+            ),
           ],
         ),
       ),
@@ -280,7 +334,16 @@ class _SelectPageState extends State<SelectPage> {
               borderRadius: BorderRadius.circular(8),
               child: Container(
                 color: Colors.black,
-                child: Image.file(File(img.path), fit: BoxFit.contain),
+                child: img.isVideo
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Center(
+                            child: Icon(Icons.videocam, size: 48, color: Colors.white54),
+                          ),
+                        ],
+                      )
+                    : Image.file(File(img.path), fit: BoxFit.contain),
               ),
             ),
             // 序号标签
@@ -359,7 +422,7 @@ class _SelectPageState extends State<SelectPage> {
 
   Widget _buildAddTile() {
     return InkWell(
-      onTap: _picking ? null : _pickImages,
+      onTap: _picking ? null : _showPickSheet,
       child: Container(
         decoration: BoxDecoration(
           color: Colors.grey.shade100,
@@ -371,6 +434,38 @@ class _SelectPageState extends State<SelectPage> {
           children: [
             Icon(Icons.add, size: 40, color: Colors.grey.shade500),
             const Text('继续添加', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 弹出选择来源菜单（相册 / 文件夹）
+  void _showPickSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从相册选择'),
+              subtitle: Text(_mode == 'crop' ? '选择图片' : '选择图片或视频'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickImages();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_open),
+              title: const Text('从文件夹选择'),
+              subtitle: Text(_mode == 'crop' ? '浏览文件夹选择图片' : '浏览文件夹选择图片或视频'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickFromFolder();
+              },
+            ),
           ],
         ),
       ),

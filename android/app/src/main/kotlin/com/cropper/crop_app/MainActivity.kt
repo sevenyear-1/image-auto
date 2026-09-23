@@ -20,7 +20,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "saveImage" -> {
+                    "saveFile" -> {
                         try {
                             val bytes = call.argument<ByteArray>("bytes")
                                 ?: throw IllegalArgumentException("bytes is null")
@@ -28,9 +28,11 @@ class MainActivity : FlutterActivity() {
                                 ?: throw IllegalArgumentException("fileName is null")
                             val mimeType = call.argument<String>("mimeType")
                                 ?: throw IllegalArgumentException("mimeType is null")
+                            val isVideo = call.argument<Boolean>("isVideo") ?: false
                             val folderName = call.argument<String>("folderName") ?: "裁剪输出"
+                            val targetDir = call.argument<String>("targetDir")
                             val conflictStrategy = call.argument<String>("conflictStrategy") ?: "append"
-                            val savedPath = saveImage(bytes, fileName, mimeType, folderName, conflictStrategy)
+                            val savedPath = saveFile(bytes, fileName, mimeType, isVideo, folderName, targetDir, conflictStrategy)
                             if (savedPath == "__SKIPPED__") {
                                 result.success("__SKIPPED__")
                             } else {
@@ -54,29 +56,56 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun saveImage(
+    private fun saveFile(
         bytes: ByteArray,
         fileName: String,
         mimeType: String,
+        isVideo: Boolean,
         folderName: String,
+        targetDir: String?,
         conflictStrategy: String
     ): String {
+        // 计算实际保存的相对路径（相册 Pictures 下）
+        val relativePath = resolveRelativePath(folderName, targetDir)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveWithMediaStore(bytes, fileName, mimeType, folderName, conflictStrategy)
+            saveWithMediaStore(bytes, fileName, mimeType, isVideo, relativePath, conflictStrategy)
         } else {
             saveLegacy(bytes, fileName, folderName, conflictStrategy)
         }
+    }
+
+    /**
+     * 计算 MediaStore 的 RELATIVE_PATH。
+     * 如果 targetDir 是公共存储下的目录，提取其相对路径；
+     * 否则回退到 Pictures/<folderName>。
+     */
+    private fun resolveRelativePath(folderName: String, targetDir: String?): String {
+        if (targetDir.isNullOrEmpty()) {
+            return "${Environment.DIRECTORY_PICTURES}/$folderName"
+        }
+        // 尝试从绝对路径中提取 /storage/emulated/0/ 之后的部分
+        val lower = targetDir.lowercase()
+        val marker = "/storage/emulated/0/"
+        val idx = lower.indexOf(marker)
+        if (idx >= 0) {
+            val rel = targetDir.substring(idx + marker.length).trim('/')
+            if (rel.isNotEmpty()) {
+                return "$rel"
+            }
+        }
+        return "${Environment.DIRECTORY_PICTURES}/$folderName"
     }
 
     private fun saveWithMediaStore(
         bytes: ByteArray,
         fileName: String,
         mimeType: String,
-        folderName: String,
+        isVideo: Boolean,
+        relativePath: String,
         conflictStrategy: String
     ): String {
         // 检查重名
-        val existingUri = queryExistingFile(fileName, folderName)
+        val existingUri = queryExistingFile(fileName, relativePath, isVideo)
         if (existingUri != null) {
             when (conflictStrategy) {
                 "skip" -> return "__SKIPPED__"
@@ -84,26 +113,30 @@ class MainActivity : FlutterActivity() {
                     contentResolver.delete(existingUri, null, null)
                 }
                 "append" -> {
-                    val newName = generateUniqueName(fileName, folderName)
-                    return saveWithMediaStore(bytes, newName, mimeType, folderName, "overwrite")
+                    val newName = generateUniqueName(fileName, relativePath, isVideo)
+                    return saveWithMediaStore(bytes, newName, mimeType, isVideo, relativePath, "overwrite")
                 }
             }
         }
 
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$folderName")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$relativePath/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val collection = if (isVideo) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }
         val uri = contentResolver.insert(collection, values)
             ?: throw IllegalStateException("无法创建 MediaStore 条目")
         try {
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("无法写入文件")
             values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
             return uri.toString()
         } catch (e: Exception) {
@@ -112,31 +145,36 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun queryExistingFile(fileName: String, folderName: String): Uri? {
-        val projection = arrayOf(MediaStore.Images.Media._ID)
-        val selection = "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND ${MediaStore.Images.Media.RELATIVE_PATH} = ?"
-        val selectionArgs = arrayOf(fileName, "${Environment.DIRECTORY_PICTURES}/$folderName/")
+    private fun queryExistingFile(fileName: String, relativePath: String, isVideo: Boolean): Uri? {
+        val collection = if (isVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+        val selectionArgs = arrayOf(fileName, "$relativePath/")
         contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            collection,
             projection,
             selection,
             selectionArgs,
             null
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
-                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
-                return Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString())
+                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+                return Uri.withAppendedPath(collection, id.toString())
             }
         }
         return null
     }
 
-    private fun generateUniqueName(fileName: String, folderName: String): String {
+    private fun generateUniqueName(fileName: String, relativePath: String, isVideo: Boolean): String {
         val dotIndex = fileName.lastIndexOf('.')
         val baseName = if (dotIndex > 0) fileName.substring(0, dotIndex) else fileName
         val ext = if (dotIndex > 0) fileName.substring(dotIndex) else ""
         var counter = 1
-        while (queryExistingFile("${baseName}_$counter$ext", folderName) != null) {
+        while (queryExistingFile("${baseName}_$counter$ext", relativePath, isVideo) != null) {
             counter++
         }
         return "${baseName}_$counter$ext"

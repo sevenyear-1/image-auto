@@ -17,6 +17,7 @@ class AppSettings {
   static const _kMaxDimension = 'output_max_dimension';
   static const _kFolderName = 'output_folder_name';
   static const _kConflictStrategy = 'output_conflict_strategy';
+  static const _kSaveLocation = 'output_save_location';
 
   // ---------- 裁剪框 ----------
   static Future<void> saveCropRect(CropRect rect) async {
@@ -81,6 +82,7 @@ class AppSettings {
     await prefs.setInt(_kMaxDimension, settings.maxDimension ?? 0);
     await prefs.setString(_kFolderName, settings.folderName);
     await prefs.setString(_kConflictStrategy, settings.conflictStrategy);
+    await prefs.setString(_kSaveLocation, settings.saveLocation);
   }
 
   static Future<OutputSettings> loadOutputSettings() async {
@@ -93,6 +95,7 @@ class AppSettings {
           : null,
       folderName: prefs.getString(_kFolderName) ?? '裁剪输出',
       conflictStrategy: prefs.getString(_kConflictStrategy) ?? 'append',
+      saveLocation: prefs.getString(_kSaveLocation) ?? 'default',
     );
   }
 }
